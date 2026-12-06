@@ -87,8 +87,12 @@ class Player:
 
         if self.sprites and sprites and sprite_key in self.sprites:
             sprite = self.sprites[sprite_key]  # 取得對應的角色圖片
-            sprite = pygame.transform.scale(sprite, (self.rect.width, self.rect.height))  # 縮放角色圖片
-            sprite_rect = sprite.get_rect(center=self.rect.center)  # 取得角色圖片置中位置
+            sprite = pygame.transform.scale(
+                sprite, (self.rect.width, self.rect.height)
+            )  # 縮放角色圖片
+            sprite_rect = sprite.get_rect(
+                center=self.rect.center
+            )  # 取得角色圖片置中位置
             display_area.blit(sprite, sprite_rect)  # 繪製角色圖片
         else:
             pygame.draw.rect(display_area, self.color, self.rect)  # 繪製矩形角色
@@ -202,10 +206,13 @@ class Platform:
         """
         if self.is_special and self.is_touched:
             return  # 已消失的特殊平台不繪製
-        sprite_key = "break_platform" if self.is_special else "std_platform"  # 選擇平台圖片
+        sprite_key = (
+            "break_platform" if self.is_special else "std_platform"
+        )  # 選擇平台圖片
         if self.sprites and sprites and sprite_key in self.sprites:
             sprite = pygame.transform.scale(
-                self.sprites[sprite_key], (self.rect.width, self.rect.height)  # 縮放平台圖片
+                self.sprites[sprite_key],
+                (self.rect.width, self.rect.height),  # 縮放平台圖片
             )
             display_area.blit(sprite, self.rect)  # 繪製平台圖片
 
@@ -232,7 +239,8 @@ class Spring:
         """
         if self.sprites and "spring_normal" in self.sprites:
             sprite = pygame.transform.scale(
-                self.sprites["spring_normal"], (self.rect.width, self.rect.height)  # 縮放彈簧圖片
+                self.sprites["spring_normal"],
+                (self.rect.width, self.rect.height),  # 縮放彈簧圖片
             )
             display_area.blit(sprite, self.rect)  # 繪製彈簧圖片
         else:
@@ -287,7 +295,9 @@ player_w = 50  # 設定主角寬度
 player_h = 50  # 設定主角高度
 player_x = (bg_x - player_w) // 2  # 設定主角水平置中位置
 player_y = bg_y - player_h - 50  # 設定主角初始垂直位置
-player = Player(player_x, player_y, player_w, player_h, (0, 255, 0), sprites)  # 建立主角物件
+player = Player(
+    player_x, player_y, player_w, player_h, (0, 255, 0), sprites
+)  # 建立主角物件
 
 #####################平台設定######################
 platform_w = 80  # 設定平台寬度
@@ -351,7 +361,9 @@ def update_camera():
             x = random.randint(0, bg_x - platform_w)  # 隨機設定新平台水平位置
             y = y_min - 60  # 設定新平台在上方
 
-            if score > 100 and random.random() < special_platform_chance:  # 高分時隨機建立特殊平台
+            if (
+                score > 100 and random.random() < special_platform_chance
+            ):  # 高分時隨機建立特殊平台
                 platform = Platform(
                     x, y, platform_w, platform_h, (255, 0, 0), True, sprites
                 )
@@ -365,7 +377,9 @@ def update_camera():
             if random.random() < spring_chance:  # 隨機決定是否建立彈簧
                 spring_w = 35  # 設定彈簧寬度
                 spring_h = 20  # 設定彈簧高度
-                spring_x = platform.rect.x + (platform_w - spring_w) // 2  # 計算彈簧水平置中位置
+                spring_x = (
+                    platform.rect.x + (platform_w - spring_w) // 2
+                )  # 計算彈簧水平置中位置
                 spring_y = platform.rect.y - spring_h  # 設定彈簧在平台上方
                 spring = Spring(
                     spring_x, spring_y, spring_w, spring_h, (255, 215, 0), sprites
@@ -407,7 +421,9 @@ def reset_game():
         if random.random() < spring_chance:  # 隨機決定是否建立彈簧
             spring_w = 35  # 設定彈簧寬度
             spring_h = 20  # 設定彈簧高度
-            spring_x = platform.rect.x + (platform_w - spring_w) // 2  # 計算彈簧水平置中位置
+            spring_x = (
+                platform.rect.x + (platform_w - spring_w) // 2
+            )  # 計算彈簧水平置中位置
             spring_y = platform.rect.y - spring_h  # 設定彈簧在平台上方
             spring = Spring(
                 spring_x, spring_y, spring_w, spring_h, (255, 215, 0), sprites
@@ -463,8 +479,12 @@ while True:
         highest_score_text = font.render(
             f"Highest Score: {highest_score}", True, (0, 0, 0)
         )
-        text_rect = game_over_text.get_rect(center=(bg_x / 2, bg_y / 2))  # 設定結束文字置中位置
-        score_rect = highest_score_text.get_rect(center=(bg_x / 2, bg_y / 2 + 40))  # 設定最高分文字位置
+        text_rect = game_over_text.get_rect(
+            center=(bg_x / 2, bg_y / 2)
+        )  # 設定結束文字置中位置
+        score_rect = highest_score_text.get_rect(
+            center=(bg_x / 2, bg_y / 2 + 40)
+        )  # 設定最高分文字位置
         screen.blit(game_over_text, text_rect)  # 顯示遊戲結束文字
         screen.blit(highest_score_text, score_rect)  # 顯示最高分文字
     pygame.display.update()  # 更新整個遊戲視窗
