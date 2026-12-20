@@ -13,15 +13,16 @@ game_over = False  # 記錄遊戲是否結束
 initial_player_y = 0  # 記錄主角初始高度
 spring_chance = 0.2  # 設定彈簧產生機率
 monster_chance = 0.05  # 設定怪物產生機率
+tunnel_chance = 0.02  # 設定傳送門產生機率
 monster_width = 48  # 設定怪物寬度
 monster_height = 48  # 設定怪物高度
 springs = []  # 儲存畫面中的彈簧
 monsters = []  # 儲存畫面中的怪物
 tunnel_portals = []  # 儲存畫面中的隧道傳送門
-tunnel_spawn_count = 0  # 記錄已建立的平台數量
 next_tunnel_id = 0  # 記錄下一個傳送門編號
 teleport = None  # 記錄目前的傳送動畫
 teleport_duration = 1500  # 傳送動畫時間（毫秒）
+tunnel_exit_platform_distance = 15  # 設定出口距離入口上方的平台數
 
 
 ######################函式定義######################
@@ -197,12 +198,12 @@ class Player:
     def check_monster_collision(self, monsters):
         """碰到怪物時扣除 30 分並移除該怪物，避免重複扣分。"""
         global score
-        for monster in monsters[:]:
+        for monster in monsters[:]:  # 複製清單逐一檢查，避免移除時影響迭代
             if self.rect.colliderect(monster.rect):
-                score -= 30
-                monsters.remove(monster)
-                return True
-        return False
+                score -= 30  # 撞到怪物時扣除分數
+                monsters.remove(monster)  # 移除被撞到的怪物，避免再次碰撞扣分
+                return True  # 回傳已發生碰撞
+        return False  # 沒有碰到任何怪物
 
 
 class Platform:
@@ -237,15 +238,15 @@ class Platform:
     def update(self, boundary_width):
         """更新平台的水平位置並在左右邊界反向。"""
         if not self.is_moving:
-            return
+            return  # 一般平台不需要更新水平位置
 
-        self.rect.x += self.move_direction * self.speed
+        self.rect.x += self.move_direction * self.speed  # 依目前方向和速度移動平台
         if self.rect.left < 0:
-            self.rect.left = 0
-            self.move_direction = 1
+            self.rect.left = 0  # 將平台限制在視窗左邊界內
+            self.move_direction = 1  # 碰到左邊界後改向右移動
         elif self.rect.right > boundary_width:
-            self.rect.right = boundary_width
-            self.move_direction = -1
+            self.rect.right = boundary_width  # 將平台限制在視窗右邊界內
+            self.move_direction = -1  # 碰到右邊界後改向左移動
 
     def draw(self, display_area):
         """
@@ -319,89 +320,90 @@ class Spring:
 class Monster:
     def __init__(self, x, y, width, height, sprites=None, platform=None):
         """初始化怪物，並保存其所在平台以便跟隨平台移動。"""
-        self.rect = pygame.Rect(x, y, width, height)
-        self.sprites = sprites
-        self.platform = platform
-        self.platform_offset_x = x - platform.rect.x if platform is not None else 0
+        self.rect = pygame.Rect(x, y, width, height)  # 建立怪物的碰撞範圍
+        self.sprites = sprites  # 記錄怪物圖片
+        self.platform = platform  # 記錄怪物所在的平台
+        self.platform_offset_x = x - platform.rect.x if platform is not None else 0  # 保存怪物相對平台的水平位置
 
     def follow_platform(self):
         """將怪物維持在所屬平台上方的原相對水平位置。"""
         if self.platform is not None:
-            self.rect.x = self.platform.rect.x + self.platform_offset_x
-            self.rect.bottom = self.platform.rect.top
+            self.rect.x = self.platform.rect.x + self.platform_offset_x  # 隨平台水平移動
+            self.rect.bottom = self.platform.rect.top  # 讓怪物保持在平台上方
 
     def move_with_platform(self, dy):
         """隨鏡頭垂直移動怪物。"""
-        self.rect.y += dy
+        self.rect.y += dy  # 平台因鏡頭移動時，同步調整怪物的垂直位置
 
     def draw(self, display_area):
         """繪製怪物精靈；圖片不可用時以紫色橢圓代替。"""
         if self.sprites and "monster" in self.sprites:
             sprite = pygame.transform.scale(
-                self.sprites["monster"], (self.rect.width, self.rect.height)
+                self.sprites["monster"], (self.rect.width, self.rect.height)  # 將怪物圖片縮放至碰撞範圍大小
             )
-            display_area.blit(sprite, self.rect)
+            display_area.blit(sprite, self.rect)  # 將怪物圖片繪製到畫面
         else:
-            pygame.draw.ellipse(display_area, (180, 40, 160), self.rect)
+            pygame.draw.ellipse(display_area, (180, 40, 160), self.rect)  # 圖片未載入時繪製紫色橢圓
 
 
 class TunnelPortal:
     def __init__(self, platform, portal_id, sprites=None):
-        self.platform = platform
-        self.portal_id = portal_id
-        self.used = False
-        self.width = 60
-        self.height = 60
-        self.offset_x = (platform.rect.width - self.width) // 2
-        self.sprites = sprites
+        self.platform = platform  # 記錄傳送門所在的平台
+        self.portal_id = portal_id  # 記錄傳送門編號
+        self.used = False  # 記錄傳送門是否已被使用
+        self.width = 60  # 設定傳送門寬度
+        self.height = 60  # 設定傳送門高度
+        self.offset_x = (platform.rect.width - self.width) // 2  # 計算傳送門在平台上的置中位置
+        self.sprites = sprites  # 記錄傳送門圖片
         self.rect = pygame.Rect(
             platform.rect.x + self.offset_x,
             platform.rect.top - self.height + 5,
             self.width,
             self.height,
-        )
+        )  # 建立傳送門範圍，放置在平台上方
 
+    # 同步傳送門與所屬平台的位置
     def follow_platform(self):
-        self.rect.x = self.platform.rect.x + self.offset_x
-        self.rect.bottom = self.platform.rect.top + 5
+        self.rect.x = self.platform.rect.x + self.offset_x  # 保持傳送門在平台水平中央
+        self.rect.bottom = self.platform.rect.top + 5  # 維持傳送門與平台的垂直相對位置
 
+    # 依鏡頭移動距離調整傳送門的垂直位置
     def move_with_camera(self, dy):
-        self.rect.y += dy
+        self.rect.y += dy  # 鏡頭捲動時讓傳送門和畫面中的平台同步移動
 
     def draw(self, display_area):
         if self.sprites and "tunnel_portal" in self.sprites:
             sprite = pygame.transform.scale(
-                self.sprites["tunnel_portal"], (self.rect.width, self.rect.height)
+                self.sprites["tunnel_portal"], (self.rect.width, self.rect.height)  # 將傳送門圖片縮放至設定大小
             )
-            display_area.blit(sprite, self.rect)
-            return
+            display_area.blit(sprite, self.rect)  # 繪製傳送門圖片
+            return  # 已繪製圖片，不再使用幾何圖形繪製
 
-        color = (125, 125, 125) if self.used else (40, 100, 230)
-        pygame.draw.ellipse(display_area, color, self.rect, 5)
-        inner_rect = self.rect.inflate(-14, -14)
-        pygame.draw.ellipse(display_area, (190, 225, 255), inner_rect)
+        color = (125, 125, 125) if self.used else (40, 100, 230)  # 已使用的門呈灰色，未使用的門呈藍色
+        pygame.draw.ellipse(display_area, color, self.rect, 5)  # 繪製傳送門外框
+        inner_rect = self.rect.inflate(-14, -14)  # 建立較小的內圈範圍
+        pygame.draw.ellipse(display_area, (190, 225, 255), inner_rect)  # 繪製傳送門內部
 
 
 def maybe_add_monster(platform):
     """以固定機率在新平台上方建立怪物。"""
     if random.random() < monster_chance:
-        x = platform.rect.x + (platform.rect.width - monster_width) // 2
-        y = platform.rect.top - monster_height
-        monsters.append(Monster(x, y, monster_width, monster_height, sprites, platform))
+        x = platform.rect.x + (platform.rect.width - monster_width) // 2  # 計算怪物水平置中位置
+        y = platform.rect.top - monster_height  # 將怪物放在平台上方
+        monsters.append(Monster(x, y, monster_width, monster_height, sprites, platform))  # 建立怪物並加入清單
 
 
 def maybe_add_tunnel(platform):
-    """每八個平台建立一個可用一次的傳送門。"""
-    global tunnel_spawn_count, next_tunnel_id
-    tunnel_spawn_count += 1
-    if tunnel_spawn_count % 8 == 0:
-        tunnel_portals.append(TunnelPortal(platform, next_tunnel_id, sprites))
-        next_tunnel_id += 1
+    """以設定機率在新平台上方建立傳送門入口。"""
+    global next_tunnel_id
+    if random.random() < tunnel_chance:
+        tunnel_portals.append(TunnelPortal(platform, next_tunnel_id, sprites))  # 隨機建立傳送門入口
+        next_tunnel_id += 1  # 更新下一個傳送門的編號
 
 
 ######################初始化設定######################
 pygame.init()  # 啟動pygame
-pygame.mixer.init()  # 啟動音效模組
+pygame.mixer.init()  # 啟動音效播放模組
 
 try:
     jump_sound = pygame.mixer.Sound("jump.mp3")  # 載入跳躍音效
@@ -416,7 +418,7 @@ except Exception as e:
     print(f"無法載入彈簧音效:{e}")  # 顯示彈簧音效載入錯誤
     spring_sound = None  # 音效載入失敗時設為無音效
 
-FPS = pygame.time.Clock()  # 建立遊戲更新時鐘
+FPS = pygame.time.Clock()  # 建立時鐘物件，用來限制每秒更新次數
 ######################遊戲視窗設定######################
 bg_x = 400  # 設定視窗寬度
 bg_y = 600  # 設定視窗高度
@@ -456,7 +458,7 @@ platform = Platform(
 platforms.append(platform)  # 將初始平台加入列表
 maybe_add_tunnel(platform)
 
-platform_count = random.randint(8, 10) + 10  # 設定畫面平台數量
+platform_count = random.randint(8, 10) + 10  # 隨機設定初始平台總數，確保畫面有足夠的平台
 for i in range(platform_count):
     x = random.randint(0, bg_x - platform_w)  # 隨機設定平台水平位置
     y = (bg_y - 100) - (i * 60)  # 設定平台垂直間距
@@ -472,7 +474,7 @@ font = pygame.font.Font("../fonts/NotoSansTC-Regular (1).ttf", 24)  # 載入遊�
 ######################自訂函式######################
 def get_break_platform_chance(current_score):
     """依分數線性提高破裂平台機率，最高不超過 40%。"""
-    return min(max(current_score, 0) / 1000, 0.4)
+    return min(max(current_score, 0) / 1000, 0.4)  # 分數每增加 1000，機率增加至上限 0.4
 
 
 def update_camera():
@@ -494,31 +496,31 @@ def update_camera():
         score += int(camera_move / 10)  # 累加攀爬分數
 
         for platform in platforms:  # 逐一移動平台
-            platform.rect.y += camera_move  # 向下移動平台
+            platform.rect.y += camera_move  # 相機往上移時，平台在畫面上向下移動
 
         for spring in springs:  # 逐一移動彈簧
             spring.move_with_platform(camera_move)  # 同步彈簧垂直位置
 
         for monster in monsters:  # 逐一移動怪物
             monster.move_with_platform(camera_move)  # 同步怪物垂直位置
-        for portal in tunnel_portals:
-            portal.move_with_camera(camera_move)
+        for portal in tunnel_portals:  # 逐一移動傳送門
+            portal.move_with_camera(camera_move)  # 同步傳送門的垂直位置
         if teleport is not None:
-            teleport["start_y"] += camera_move
+            teleport["start_y"] += camera_move  # 鏡頭捲動時同步修正傳送動畫起點
 
-        y_min = bg_y  # 初始化最高平台高度
+        y_min = bg_y  # 先以視窗底部作為基準，接著找出仍存在平台的最高位置
         for platform in platforms[:]:  # 檢查所有平台
             if platform.rect.top > bg_y:  # 平台移出畫面下方
                 platforms.remove(platform)  # 移除超出畫面的平台
-            if platform.rect.top < y_min:  # 找出最上方平台
+            if platform.rect.top < y_min:  # 找出最上方平台，供新平台接續生成
                 y_min = platform.rect.top  # 更新最高平台高度
 
         for spring in springs[:]:  # 檢查所有彈簧
             if spring.rect.top > bg_y:  # 彈簧移出畫面下方
                 springs.remove(spring)  # 移除超出畫面的彈簧
-        for portal in tunnel_portals[:]:
+        for portal in tunnel_portals[:]:  # 複製清單以便安全移除過期傳送門
             if portal.platform not in platforms or portal.rect.top > bg_y:
-                tunnel_portals.remove(portal)
+                tunnel_portals.remove(portal)  # 移除所屬平台已消失或已離開畫面的傳送門
 
         if len(platforms) < platform_count:  # 平台數量不足時補充
             x = random.randint(0, bg_x - platform_w)  # 隨機設定新平台水平位置
@@ -531,7 +533,7 @@ def update_camera():
                     x, y, platform_w, platform_h, (255, 0, 0), True, sprites
                 )
             else:
-                is_moving = score > 50 and random.random() < 0.25
+                is_moving = score > 50 and random.random() < 0.25  # 分數超過 50 後有機會產生移動平台
                 platform = Platform(
                     x,
                     y,
@@ -568,52 +570,53 @@ def update_camera():
 
 
 def start_teleport(portal):
-    """啟動傳送門至後續可用傳送門的 1.5 秒動畫。"""
-    global teleport
+    """碰到傳送門時在上方第 15 個平台建立出口，並啟動 1.5 秒傳送動畫。"""
+    global teleport, next_tunnel_id
     if portal.used:
-        return False
+        return False  # 已使用過的傳送門不能再次啟動
 
-    destination = next(
-        (
-            candidate
-            for candidate in tunnel_portals
-            if candidate.portal_id > portal.portal_id and not candidate.used
-        ),
-        None,
-    )
-    if destination is None:
-        return False
-
-    portal.used = True
-    destination.used = True
-    player.velocity_y = 0
+    portal.used = True  # 標記入口已使用
+    sorted_platforms = sorted(platforms, key=lambda platform: platform.rect.top)
+    portal_platform_index = sorted_platforms.index(portal.platform)
+    destination_platform_index = max(
+        0, portal_platform_index - tunnel_exit_platform_distance
+    )  # 平台不足 15 個時使用目前最上方的平台
+    destination_platform = sorted_platforms[destination_platform_index]
+    destination = TunnelPortal(
+        destination_platform, next_tunnel_id, sprites
+    )  # 在入口上方第 15 個平台建立出口
+    next_tunnel_id += 1  # 更新下一個傳送門的編號
+    destination.used = True  # 標記目的地已使用
+    tunnel_portals.append(destination)  # 將出口加入畫面傳送門清單
+    player.velocity_y = 0  # 傳送期間停止主角垂直移動
     teleport = {
-        "start_x": player.rect.centerx,
-        "start_y": player.rect.centery,
-        "destination": destination,
-        "started_at": pygame.time.get_ticks(),
-    }
-    return True
+        "start_x": player.rect.centerx,  # 保存傳送動畫起點的水平中心座標
+        "start_y": player.rect.centery,  # 保存傳送動畫起點的垂直中心座標
+        "destination": destination,  # 保存本次傳送的目的地物件
+        "started_at": pygame.time.get_ticks(),  # 記錄動畫開始時間（毫秒）
+    }  # 建立傳送動畫所需狀態
+    return True  # 回報已成功啟動傳送
 
 
 def update_teleport():
     """更新傳送動畫，並在傳送期間讓鏡頭繼續跟隨角色。"""
     global teleport
+    # 以經過時間除以動畫總長度取得 0 到 1 的動畫進度
     progress = min(
         (pygame.time.get_ticks() - teleport["started_at"]) / teleport_duration, 1
     )
     destination = teleport["destination"]
-    target_x, target_y = destination.rect.center
+    target_x, target_y = destination.rect.center  # 取得目的地中心座標
     player.rect.center = (
         round(teleport["start_x"] + (target_x - teleport["start_x"]) * progress),
         round(teleport["start_y"] + (target_y - teleport["start_y"]) * progress),
-    )
-    player.velocity_y = 0
-    update_camera()
+    )  # 依動畫進度將主角從入口平滑移動至目的地
+    player.velocity_y = 0  # 動畫期間固定垂直速度，避免重力干擾
+    update_camera()  # 傳送期間仍更新鏡頭和遊戲世界
 
     if progress >= 1:
-        player.rect.center = destination.rect.center
-        teleport = None
+        player.rect.center = destination.rect.center  # 確保動畫結束時主角精確位於目的地
+        teleport = None  # 清除動畫狀態，恢復一般遊戲更新
 
 
 def reset_game():
@@ -625,14 +628,13 @@ def reset_game():
     -重設分數和遊戲狀態/Reset the score and game state\n
     """
     global score, game_over, platforms, initial_player_y, highest_score
-    global tunnel_spawn_count, next_tunnel_id, teleport
+    global next_tunnel_id, teleport
     player.rect.x = (bg_x - player_w) // 2  # 重設主角水平位置
     player.rect.y = bg_y - player_h - 50  # 重設主角垂直位置
     player.velocity_y = 0  # 重設主角垂直速度
-    tunnel_portals.clear()
-    tunnel_spawn_count = 0
-    next_tunnel_id = 0
-    teleport = None
+    tunnel_portals.clear()  # 清除所有舊傳送門
+    next_tunnel_id = 0  # 重設傳送門編號
+    teleport = None  # 清除尚未完成的傳送動畫
 
     platforms.clear()  # 清除所有平台
     springs.clear()  # 清除所有彈簧
@@ -674,40 +676,40 @@ def reset_game():
             )
             springs.append(spring)  # 將彈簧加入列表
 
-    score = 0  # 重設目前分數
-    game_over = False  # 重設遊戲結束狀態
-    initial_player_y = player.rect.y  # 重設主角初始高度
+    score = 0  # 將目前分數歸零
+    game_over = False  # 設定遊戲回到進行中狀態
+    initial_player_y = player.rect.y  # 保存重設後主角的初始高度
 
 
 ######################主程式######################
 while True:
     FPS.tick(60)  # 限制遊戲更新速度為60FPS
-    screen.fill((255, 255, 255))  # 塗滿白色背景
+    screen.fill((255, 255, 255))  # 每一幀重新清除畫面，避免殘留上一幀內容
 
     if not game_over:  # 遊戲進行中時更新遊戲
         if teleport is not None:
-            update_teleport()
+            update_teleport()  # 傳送動畫進行中時只更新傳送流程
         else:
             update_camera()  # 更新相機與平台位置
-            for platform in platforms:  # 更新平台水平位置
+            for platform in platforms:  # 逐一更新平台水平位置
                 platform.update(bg_x)
-            for spring in springs:  # 同步彈簧與平台水平位置
+            for spring in springs:  # 同步彈簧與所屬平台的水平位置
                 spring.follow_platform()
             for monster in monsters:  # 同步怪物與所屬平台位置
                 monster.follow_platform()
-            for portal in tunnel_portals:
-                portal.follow_platform()
+            for portal in tunnel_portals:  # 更新傳送門相對於平台的位置
+                portal.follow_platform()  # 讓傳送門跟隨移動平台
             for monster in monsters[:]:  # 移除已離開視窗下方的怪物
                 if monster.platform not in platforms or monster.rect.top >= bg_y:
                     monsters.remove(monster)
-            keys = pygame.key.get_pressed()  # 取得目前按鍵狀態
+            keys = pygame.key.get_pressed()  # 取得目前按住的按鍵狀態
 
             if keys[pygame.K_LEFT]:  # 偵測左方向鍵
                 player.move(-1, bg_x)  # 讓主角向左移動
             if keys[pygame.K_RIGHT]:  # 偵測右方向鍵
                 player.move(1, bg_x)  # 讓主角向右移動
 
-            player.apply_gravity()  # 套用重力效果
+            player.apply_gravity()  # 更新垂直速度和主角位置
             entered_portal = next(
                 (
                     portal
@@ -715,36 +717,36 @@ while True:
                     if not portal.used and player.rect.colliderect(portal.rect)
                 ),
                 None,
-            )
+            )  # 找出主角目前碰到的第一個未使用傳送門
             if entered_portal is None or not start_teleport(entered_portal):
                 player.check_monster_collision(monsters)  # 檢查怪物碰撞並扣分
                 if not player.check_spring_collision(springs):  # 未碰到彈簧時檢查平台
                     player.check_platform_collision(platforms)  # 檢查主角與平台碰撞
 
-            if player.rect.top > bg_y:  # 主角掉出畫面下方
+            if player.rect.top > bg_y:  # 主角完全掉出畫面下方
                 game_over = True  # 設定遊戲結束
                 if score > highest_score:  # 目前分數高於最高分
                     highest_score = score  # 更新最高分數
-    for event in pygame.event.get():  # 偵測遊戲事件
+    for event in pygame.event.get():  # 逐一處理本幀收到的視窗及鍵盤事件
         if event.type == pygame.QUIT:  # 偵測視窗關閉事件
             sys.exit()  # 結束程式
         elif event.type == pygame.KEYDOWN and game_over:  # 遊戲結束時偵測按鍵
             reset_game()  # 按鍵後重置遊戲
-    for platform in platforms:  # 逐一繪製平台
+    for platform in platforms:  # 逐一繪製目前畫面中的平台
         platform.draw(screen)  # 在視窗上繪製平台
 
-    for spring in springs:  # 逐一繪製彈簧
+    for spring in springs:  # 逐一繪製目前畫面中的彈簧
         spring.draw(screen)  # 在視窗上繪製彈簧
     for monster in monsters:  # 逐一繪製怪物
         monster.draw(screen)  # 在視窗上繪製怪物
     for portal in tunnel_portals:
-        portal.draw(screen)
+        portal.draw(screen)  # 在畫面上繪製傳送門
     if teleport is None:
         player.draw(screen)  # 繪製主角
-    score_text = font.render(f"Score: {score}", True, (0, 0, 0))  # 建立分數文字
+    score_text = font.render(f"Score: {score}", True, (0, 0, 0))  # 將目前分數轉成可繪製的文字影像
     screen.blit(score_text, (10, 10))  # 在畫面左上方顯示分數
 
-    if game_over:  # 遊戲結束時顯示結束畫面
+    if game_over:  # 遊戲結束時顯示結束訊息和最高分
         game_over_text = font.render(
             "Game Over! Press any key to restart.", True, (0, 0, 0)
         )
@@ -753,14 +755,14 @@ while True:
         )
         text_rect = game_over_text.get_rect(
             center=(bg_x / 2, bg_y / 2)
-        )  # 設定結束文字置中位置
+        )  # 設定結束訊息在視窗中央的位置
         score_rect = highest_score_text.get_rect(
             center=(bg_x / 2, bg_y / 2 + 40)
         )  # 設定最高分文字位置
-        screen.blit(game_over_text, text_rect)  # 顯示遊戲結束文字
-        screen.blit(highest_score_text, score_rect)  # 顯示最高分文字
+        screen.blit(game_over_text, text_rect)  # 將遊戲結束訊息繪製到畫面
+        screen.blit(highest_score_text, score_rect)  # 將最高分繪製到畫面
     elif teleport is not None:
-        teleport_text = font.render("Teleporting...", True, (0, 0, 0))
-        teleport_rect = teleport_text.get_rect(center=(bg_x / 2, 40))
-        screen.blit(teleport_text, teleport_rect)
+        teleport_text = font.render("Teleporting...", True, (0, 0, 0))  # 建立傳送中的提示文字
+        teleport_rect = teleport_text.get_rect(center=(bg_x / 2, 40))  # 設定提示文字的置中位置
+        screen.blit(teleport_text, teleport_rect)  # 顯示傳送中的提示
     pygame.display.update()  # 更新整個遊戲視窗
